@@ -1,0 +1,14 @@
+services:
+  pefindo-mock:
+    build: .
+    ports:
+      - "127.0.0.1:8091:8091"
+    environment:
+      HOST: 0.0.0.0
+      DATABASE: /data/state.sqlite3
+      PEFINDO_MOCK_API_KEY: ${PEFINDO_MOCK_API_KEY:-}
+    volumes:
+      - pefindo-mock-data:/data
+    restart: unless-stopped
+volumes:
+  pefindo-mock-data:

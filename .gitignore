@@ -1,0 +1,5 @@
+__pycache__/
+*.sqlite3*
+.env
+fixtures/companyresponse.json
+fixtures/individuresponse.json
