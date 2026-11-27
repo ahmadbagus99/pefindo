@@ -1,0 +1,15 @@
+[Unit]
+Description=Pefindo synthetic test gateway
+After=network-online.target docker.service
+[Service]
+Type=simple
+User=csbh
+WorkingDirectory=/home/csbh/pefindo-mock
+ExecStart=/usr/bin/python3 /home/csbh/pefindo-mock/server.py --host 172.20.0.1 --port 8092 --state /home/csbh/pefindo-mock/state.json
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+UMask=0077
+[Install]
+WantedBy=multi-user.target

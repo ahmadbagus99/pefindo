@@ -67,3 +67,9 @@ Jalankan `python3 make_test_data.py` untuk menghasilkan ulang dataset yang sama.
 ## Deployment dari GitHub
 
 Repository hanya menyertakan fixture sintetis synthetic-individual.json/synthetic-company.json dan 30 identitas dummy. File respons asli companyresponse.json/individuresponse.json, API key, serta database runtime tidak ikut Git. Jika file respons asli disediakan manual, simulator memakainya; jika tidak, simulator memakai fixture sintetis dengan struktur report/scoring yang sama.
+
+## Server Jamkrida DEV
+
+Kode: `/home/csbh/pefindo-mock`, systemd unit: `pefindo-mock.service`, state: `state.json` (bukan database). Konfigurasi unit contoh ada di pefindo-mock.service. Alamat listen `172.20.0.1:8092` adalah gateway jaringan Docker jamkrida; tidak bind interface publik. Base URL internal Creatio: `http://172.20.0.1:8092/`.
+
+Operasional: `sudo systemctl status pefindo-mock`, `sudo systemctl restart pefindo-mock`, `sudo journalctl -u pefindo-mock -n 50`. Sesudah git pull perubahan server.py, restart service.
