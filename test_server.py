@@ -13,7 +13,7 @@ from server import Gateway, ROOT, create_server
 class GatewayTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
-        self.database = Path(self.temp.name) / 'state.sqlite3'
+        self.database = Path(self.temp.name) / 'state.json'
         self.server = create_server('127.0.0.1', 0, self.database, 'test-key')
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
         self.thread.start()

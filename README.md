@@ -23,7 +23,7 @@ Health check: GET `/health`.
 
 API key opsional melalui environment `PEFINDO_MOCK_API_KEY`. Jika tidak diisi, header API key yang sudah ada di setup Creatio diterima tanpa validasi. Tidak ada API key asli yang disimpan dalam source.
 
-State inquiry/event disimpan dalam SQLite dan tetap tersedia setelah restart selama file database yang sama dipakai. Opsi `--database /path/state.sqlite3` atau environment DATABASE menentukan lokasinya.
+State inquiry/event disimpan dalam file JSON dan tetap tersedia setelah restart selama file database yang sama dipakai. Opsi `--state /path/state.json` atau environment DATABASE menentukan lokasinya.
 
 ## Docker
 

@@ -7,7 +7,8 @@ import hmac
 import json
 import os
 from pathlib import Path
-import sqlite3
+import tempfile
+import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from uuid import UUID, uuid4
 
@@ -15,32 +16,35 @@ ROOT = Path(__file__).resolve().parent
 
 
 class Gateway:
-    def __init__(self, database, fixtures=ROOT / 'fixtures'):
-        self.database = str(database)
+    def __init__(self, state_file, fixtures=ROOT / 'fixtures'):
+        self.state_file = Path(state_file)
+        self.lock = threading.RLock()
         self.scenarios = {(row['type'], row['id_no']): row for row in json.loads((ROOT / 'test-identities.json').read_text())}
         self.templates = {
             'PERSONAL': json.loads((fixtures / ('individuresponse.json' if (fixtures / 'individuresponse.json').exists() else 'synthetic-individual.json')).read_text()),
             'CORPORATE': json.loads((fixtures / ('companyresponse.json' if (fixtures / 'companyresponse.json').exists() else 'synthetic-company.json')).read_text()),
         }
-        with self.connect() as db:
-            db.executescript('''
-                CREATE TABLE IF NOT EXISTS inquiries (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL,
-                    identity_json TEXT NOT NULL);
-                CREATE TABLE IF NOT EXISTS reports (
-                    event_id TEXT PRIMARY KEY, inquiry_id INTEGER NOT NULL,
-                    FOREIGN KEY(inquiry_id) REFERENCES inquiries(id));
-            ''')
+        with self.state() as data:
+            data.setdefault('next_inquiry', 1)
+            data.setdefault('inquiries', {})
+            data.setdefault('reports', {})
 
     @contextmanager
-    def connect(self):
-        db = sqlite3.connect(self.database)
-        db.execute('PRAGMA foreign_keys=ON')
-        try:
-            with db:
-                yield db
-        finally:
-            db.close()
+    def state(self):
+        with self.lock:
+            data = json.loads(self.state_file.read_text()) if self.state_file.exists() else {}
+            yield data
+            self.state_file.parent.mkdir(parents=True, exist_ok=True)
+            fd, path = tempfile.mkstemp(prefix='.pefindo-', dir=self.state_file.parent)
+            try:
+                with os.fdopen(fd, 'w') as file:
+                    json.dump(data, file)
+                    file.flush()
+                    os.fsync(file.fileno())
+                os.replace(path, self.state_file)
+            finally:
+                if os.path.exists(path):
+                    os.unlink(path)
 
     def search(self, body):
         kind = body.get('type')
@@ -63,9 +67,10 @@ class Gateway:
         if scenario:
             identity['id_pefindo'] = scenario['id_pefindo']
             stored_identity = dict(identity, _scenario=scenario)
-        with self.connect() as db:
-            inquiry = db.execute('INSERT INTO inquiries(kind,identity_json) VALUES (?,?)',
-                                 (kind, json.dumps(stored_identity))).lastrowid
+        with self.state() as data:
+            inquiry = data['next_inquiry']
+            data['next_inquiry'] += 1
+            data['inquiries'][str(inquiry)] = {'kind': kind, 'identity': stored_identity}
         return 200, {
             'code': '01', 'status': 'success', 'message': 'Fixture search matched.',
             'inquiry_id': str(inquiry), 'data': [identity],
@@ -86,17 +91,17 @@ class Gateway:
         ids = body.get('ids')
         if not isinstance(ids, list) or len(ids) != 1 or not isinstance(ids[0], dict):
             raise ValueError('ids harus berisi satu identitas hasil Search.')
-        with self.connect() as db:
-            row = db.execute('SELECT identity_json FROM inquiries WHERE id=?', (inquiry_id,)).fetchone()
+        with self.state() as data:
+            row = data['inquiries'].get(str(inquiry_id))
             if row is None:
                 raise ValueError('inquiry_id tidak ditemukan. Lakukan Search dahulu.')
-            identity = json.loads(row[0])
+            identity = row['identity']
             if any(str(ids[0].get(k, '')) != str(identity[k]) for k in ('id_type', 'id_no', 'id_pefindo')):
                 raise ValueError('Identitas tidak sesuai inquiry_id.')
-            db.execute('INSERT OR IGNORE INTO reports(event_id,inquiry_id) VALUES (?,?)', (event, inquiry_id))
-            existing = db.execute('SELECT inquiry_id FROM reports WHERE event_id=?', (event,)).fetchone()[0]
-            if existing != inquiry_id:
+            existing = data['reports'].get(event)
+            if existing is not None and existing != inquiry_id:
                 return 409, {'code': 'CONFLICT', 'message': 'event_id sudah dipakai inquiry lain.'}
+            data['reports'][event] = inquiry_id
         # Preserve the original multi-step Gateway contract, ready for Get Report.
         return 200, {'code': '01', 'status': 'success', 'message': 'Fixture report ready.',
                      'inquiry_id': str(inquiry_id), 'event_id': event}
@@ -106,13 +111,13 @@ class Gateway:
             event = str(UUID(event))
         except ValueError:
             raise ValueError('event_id harus UUID.')
-        with self.connect() as db:
-            row = db.execute('SELECT i.kind, i.identity_json FROM reports r JOIN inquiries i ON i.id=r.inquiry_id '
-                             'WHERE r.event_id=?', (event,)).fetchone()
-        if row is None:
-            return 200, {'code': '31', 'status': 'not_found', 'message': 'Report tidak ditemukan.', 'event_id': event}
-        response = copy.deepcopy(self.templates[row[0]])
-        scenario = json.loads(row[1]).get('_scenario')
+        with self.state() as data:
+            inquiry = data['reports'].get(event)
+            row = data['inquiries'].get(str(inquiry))
+            if row is None:
+                return 200, {'code': '31', 'status': 'not_found', 'message': 'Report tidak ditemukan.', 'event_id': event}
+            response = copy.deepcopy(self.templates[row['kind']])
+            scenario = row['identity'].get('_scenario')
         if scenario:
             response = self.scenario_report(response, scenario)
         response['event_id'] = event
@@ -202,9 +207,9 @@ class Handler(BaseHTTPRequestHandler):
     do_POST = dispatch
 
 
-def create_server(host, port, database, api_key=''):
+def create_server(host, port, state_file, api_key=''):
     server = ThreadingHTTPServer((host, port), Handler)
-    server.gateway = Gateway(database)
+    server.gateway = Gateway(state_file)
     server.api_key = api_key
     return server
 
@@ -213,9 +218,9 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--host', default=os.getenv('HOST', '127.0.0.1'))
     parser.add_argument('--port', type=int, default=int(os.getenv('PORT', '8091')))
-    parser.add_argument('--database', default=os.getenv('DATABASE', str(ROOT / 'state.sqlite3')))
+    parser.add_argument('--state', default=os.getenv('STATE_FILE', str(ROOT / 'state.json')))
     args = parser.parse_args()
-    server = create_server(args.host, args.port, args.database, os.getenv('PEFINDO_MOCK_API_KEY', ''))
+    server = create_server(args.host, args.port, args.state, os.getenv('PEFINDO_MOCK_API_KEY', ''))
     print(f'Pefindo simulator listening on {args.host}:{server.server_port}', flush=True)
     try:
         server.serve_forever()
