@@ -1,4 +1,5 @@
 import copy
+from datetime import date
 import json
 from pathlib import Path
 import tempfile
@@ -69,6 +70,8 @@ class GatewayTests(unittest.TestCase):
             gateway.generate({'inquiry_id': search['inquiry_id'], 'event_id': event,
                               'ids': [{k: search['data'][0][k] for k in ('id_type', 'id_no', 'id_pefindo')}]})
             _, report = gateway.report(event)
+            for history in report['report']['summary_riwayat_debitur']:
+                date.fromisoformat(history['tahun_bulan_data'])
             self.assertEqual(report['event_id'], event)
             self.assertEqual(report['scoring'][-1]['risk_grade'], item['risk_grade'])
             self.assertEqual(report['scoring'][-1]['id_pefindo'], search['data'][0]['id_pefindo'])

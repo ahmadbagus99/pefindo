@@ -229,17 +229,17 @@
     "summary_permintaan_data": [],
     "summary_riwayat_debitur": [
       {
-        "tahun_bulan_data": "2026-09",
+        "tahun_bulan_data": "2026-09-30",
         "kolektabilitas_terburuk": "1",
         "jml_hari_tunggakan_terburuk": 0
       },
       {
-        "tahun_bulan_data": "2026-10",
+        "tahun_bulan_data": "2026-10-31",
         "kolektabilitas_terburuk": "1",
         "jml_hari_tunggakan_terburuk": 0
       },
       {
-        "tahun_bulan_data": "2026-11",
+        "tahun_bulan_data": "2026-11-27",
         "kolektabilitas_terburuk": "1",
         "jml_hari_tunggakan_terburuk": 0
       }

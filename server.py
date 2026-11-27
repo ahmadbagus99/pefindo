@@ -138,7 +138,7 @@ class Gateway:
                                  id_pefindo=scenario['id_pefindo'])
         histories, scoring = [], []
         for period in ['2026-09-30', '2026-10-31', '2026-11-27']:
-            histories.append({'tahun_bulan_data': period[:7],
+            histories.append({'tahun_bulan_data': period,
                               'kolektabilitas_terburuk': str(scenario['collectibility']),
                               'jml_hari_tunggakan_terburuk': scenario['days_past_due']})
             scoring.append({'id_pefindo': scenario['id_pefindo'], 'period': period,
